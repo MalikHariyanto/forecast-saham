@@ -1,0 +1,336 @@
+{% extends "base.html" %}
+
+{% block title %}Detail Session #{{ session_data.session.id }} - TES Forecast{% endblock %}
+
+{% block content %}
+<!-- Page Header -->
+<div class="row mb-4">
+    <div class="col-12">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
+            <div>
+                <nav aria-label="breadcrumb">
+                    <ol class="breadcrumb mb-1">
+                        <li class="breadcrumb-item"><a href="{{ url_for('history') }}">History</a></li>
+                        <li class="breadcrumb-item active">Session #{{ session_data.session.id }}</li>
+                    </ol>
+                </nav>
+                <h2 class="fw-bold mb-1">{{ session_data.session.session_name or 'Forecast Session' }}</h2>
+                <p class="text-muted mb-0">
+                    Dibuat: {{ session_data.session.created_at.strftime('%d %B %Y, %H:%M') }}
+                </p>
+            </div>
+            <a href="{{ url_for('history') }}" class="btn btn-outline-secondary">
+                <i class="fas fa-arrow-left me-2"></i>Kembali
+            </a>
+        </div>
+    </div>
+</div>
+
+<!-- Parameters & Metrics -->
+<div class="row mb-4">
+    <div class="col-md-6">
+        <div class="card border-0 card-modern h-100">
+            <div class="card-header py-3">
+                <h5 class="mb-0"><i class="fas fa-cog me-2 text-success"></i>Parameter</h5>
+            </div>
+            <div class="card-body">
+                <div class="row g-3">
+                    <div class="col-6">
+                        <div class="p-3 rounded text-center" style="background: var(--bg-elevated);">
+                            <small class="text-muted d-block">Alpha (α)</small>
+                            <strong class="fs-4 text-success">{{ session_data.session.alpha }}</strong>
+                        </div>
+                    </div>
+                    <div class="col-6">
+                        <div class="p-3 rounded text-center" style="background: var(--bg-elevated);">
+                            <small class="text-muted d-block">Total Data</small>
+                            <strong class="fs-4 text-info">{{ session_data.session.total_data }}</strong>
+                        </div>
+                    </div>
+                    <div class="col-6">
+                        <div class="p-3 rounded text-center" style="background: var(--bg-elevated);">
+                            <small class="text-muted d-block">Periode Prediksi</small>
+                            <strong class="fs-4 text-warning">{{ session_data.session.periods_ahead }}</strong>
+                        </div>
+                    </div>
+                    <div class="col-6">
+                        <div class="p-3 rounded text-center" style="background: var(--bg-elevated);">
+                            <small class="text-muted d-block">Periode Mulai</small>
+                            <strong class="fs-5">
+                                {% set months = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'] %}
+                                {{ months[session_data.session.start_month] }} {{ session_data.session.start_year }}
+                            </strong>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="card shadow-lg border-0 card-modern h-100">
+            <div class="card-header py-3">
+                <h5 class="mb-0"><i class="fas fa-chart-pie me-2 text-info"></i>Metrics Akurasi</h5>
+            </div>
+            <div class="card-body">
+                <div class="row g-3">
+                    <div class="col-6">
+                        <div class="metric-card-modern mae">
+                            <div class="metric-icon"><i class="fas fa-minus-circle"></i></div>
+                            <div class="metric-content">
+                                <div class="metric-value">{{ '%.4f'|format(session_data.session.mae) }}</div>
+                                <div class="metric-label">MAE</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-6">
+                        <div class="metric-card-modern mse">
+                            <div class="metric-icon"><i class="fas fa-square"></i></div>
+                            <div class="metric-content">
+                                <div class="metric-value">{{ '%.4f'|format(session_data.session.mse) }}</div>
+                                <div class="metric-label">MSE</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-6">
+                        <div class="metric-card-modern rmse">
+                            <div class="metric-icon"><i class="fas fa-square-root-alt"></i></div>
+                            <div class="metric-content">
+                                <div class="metric-value">{{ '%.4f'|format(session_data.session.rmse) }}</div>
+                                <div class="metric-label">RMSE</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-6">
+                        <div class="metric-card-modern mape">
+                            <div class="metric-icon"><i class="fas fa-percentage"></i></div>
+                            <div class="metric-content">
+                                <div class="metric-value">{{ '%.4f'|format(session_data.session.mape) }}%</div>
+                                <div class="metric-label">MAPE</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Chart -->
+<div class="row mb-4">
+    <div class="col-12">
+        <div class="chart-wrapper-ultra">
+            <div class="chart-header-ultra">
+                <div class="chart-title-section">
+                    <div class="chart-icon-wrap">
+                        <i class="fas fa-chart-area"></i>
+                    </div>
+                    <div>
+                        <h4 class="chart-main-title">Grafik Perbandingan</h4>
+                        <p class="chart-subtitle">Data Aktual vs Forecast</p>
+                    </div>
+                </div>
+            </div>
+            <div class="chart-canvas-wrapper">
+                <canvas id="sessionChart"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Predictions -->
+{% if session_data.predictions %}
+<div class="row mb-4">
+    <div class="col-12">
+        <div class="card shadow-lg border-0 card-modern overflow-hidden">
+            <div class="card-header py-3 prediction-header-dark">
+                <div class="d-flex align-items-center">
+                    <div class="prediction-header-icon me-3">
+                        <i class="fas fa-rocket"></i>
+                    </div>
+                    <div>
+                        <h5 class="mb-0 fw-bold">Hasil Prediksi {{ session_data.session.periods_ahead }} Periode Kedepan</h5>
+                        <small class="text-muted">Berdasarkan Triple Exponential Smoothing</small>
+                    </div>
+                </div>
+            </div>
+            <div class="card-body p-4">
+                <div class="predictions-grid">
+                    {% for pred in session_data.predictions %}
+                    <div class="prediction-card">
+                        <div class="prediction-card-inner">
+                            <div class="prediction-number-badge">{{ pred.periode_ke }}</div>
+                            <div class="prediction-period">{{ pred.tahun }}</div>
+                            <div class="prediction-value">{{ '{:,.2f}'.format(pred.predicted_value) }}</div>
+                            <div class="prediction-label">
+                                <i class="fas fa-chart-line me-1"></i>Forecast
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<!-- Data Table -->
+<div class="row mb-4">
+    <div class="col-12">
+        <div class="card shadow-lg border-0 card-modern">
+            <div class="card-header py-3">
+                <h5 class="mb-0"><i class="fas fa-table me-2 text-warning"></i>Tabel Perhitungan</h5>
+            </div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-hover table-modern mb-0">
+                        <thead>
+                            <tr>
+                                <th class="text-center">No</th>
+                                <th>Periode</th>
+                                <th class="text-end">Aktual</th>
+                                <th class="text-end">S'</th>
+                                <th class="text-end">S''</th>
+                                <th class="text-end">S'''</th>
+                                <th class="text-end">a</th>
+                                <th class="text-end">b</th>
+                                <th class="text-end">c</th>
+                                <th class="text-end">Forecast</th>
+                                <th class="text-end">Error</th>
+                                <th class="text-end">|Error|</th>
+                                <th class="text-end">Error²</th>
+                                <th class="text-end">|Error|/Yt</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for row in session_data.data %}
+                            <tr>
+                                <td class="text-center">{{ row.no }}</td>
+                                <td>{{ row.tahun }}</td>
+                                <td class="text-end fw-bold">{{ '{:,.4f}'.format(row.aktual) }}</td>
+                                <td class="text-end">{{ '{:,.4f}'.format(row.s1) }}</td>
+                                <td class="text-end">{{ '{:,.4f}'.format(row.s2) }}</td>
+                                <td class="text-end">{{ '{:,.4f}'.format(row.s3) }}</td>
+                                <td class="text-end">{{ '{:,.4f}'.format(row.a_value) }}</td>
+                                <td class="text-end">{{ '{:,.4f}'.format(row.b_value) }}</td>
+                                <td class="text-end">{{ '{:,.4f}'.format(row.c_value) }}</td>
+                                <td class="text-end text-primary">
+                                    {{ '{:,.4f}'.format(row.forecast_value) if row.forecast_value else '-' }}
+                                </td>
+                                <td class="text-end {% if row.error_value and row.error_value < 0 %}text-danger{% elif row.error_value %}text-success{% endif %}">
+                                    {{ '{:,.4f}'.format(row.error_value) if row.error_value else '-' }}
+                                </td>
+                                <td class="text-end">
+                                    {{ '{:,.4f}'.format(row.abs_error) if row.abs_error else '-' }}
+                                </td>
+                                <td class="text-end">
+                                    {{ '{:,.4f}'.format(row.error_squared) if row.error_squared else '-' }}
+                                </td>
+                                <td class="text-end">
+                                    {{ '{:,.6f}'.format(row.percentage_error) if row.percentage_error else '-' }}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Actions -->
+<div class="row">
+    <div class="col-12">
+        <div class="d-flex justify-content-center gap-3">
+            <a href="{{ url_for('history') }}" class="btn btn-secondary btn-lg">
+                <i class="fas fa-arrow-left me-2"></i>Kembali ke History
+            </a>
+            <a href="{{ url_for('forecast') }}" class="btn btn-primary btn-lg">
+                <i class="fas fa-plus-circle me-2"></i>Buat Forecast Baru
+            </a>
+            <form method="POST" action="{{ url_for('delete_session', session_id=session_data.session.id) }}" 
+                  class="d-inline" onsubmit="return confirm('Yakin ingin menghapus data ini?');">
+                <button type="submit" class="btn btn-danger btn-lg">
+                    <i class="fas fa-trash me-2"></i>Hapus Session
+                </button>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+    const ctx = document.getElementById('sessionChart').getContext('2d');
+    
+    const chartData = {{ chart_data | tojson }};
+    
+    const allLabels = [...chartData.labels, ...chartData.future_labels];
+    const actualData = [...chartData.actual, ...Array(chartData.future_labels.length).fill(null)];
+    const forecastData = [...chartData.forecast, ...chartData.future_values];
+    
+    new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: allLabels,
+            datasets: [
+                {
+                    label: 'Data Aktual',
+                    data: actualData,
+                    borderColor: '#00E396',
+                    backgroundColor: 'rgba(0, 227, 150, 0.1)',
+                    borderWidth: 3,
+                    fill: true,
+                    tension: 0.1,
+                    pointBackgroundColor: '#00E396',
+                    pointBorderColor: '#0E1116'
+                },
+                {
+                    label: 'Forecast',
+                    data: forecastData,
+                    borderColor: '#00D1FF',
+                    backgroundColor: 'rgba(0, 209, 255, 0.1)',
+                    borderWidth: 3,
+                    fill: true,
+                    tension: 0.1,
+                    borderDash: [],
+                    pointBackgroundColor: '#00D1FF',
+                    pointBorderColor: '#0E1116'
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    display: true,
+                    position: 'top',
+                    labels: {
+                        color: '#E5E7EB'
+                    }
+                }
+            },
+            scales: {
+                x: {
+                    ticks: {
+                        color: '#9CA3AF'
+                    },
+                    grid: {
+                        color: 'rgba(42, 47, 54, 0.5)'
+                    }
+                },
+                y: {
+                    beginAtZero: false,
+                    ticks: {
+                        color: '#9CA3AF'
+                    },
+                    grid: {
+                        color: 'rgba(42, 47, 54, 0.5)'
+                    }
+                }
+            }
+        }
+    });
+</script>
+{% endblock %}

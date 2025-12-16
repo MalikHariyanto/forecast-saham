@@ -1,0 +1,1167 @@
+{% extends "base.html" %}
+
+{% block title %}Forecast - TES Forecast{% endblock %}
+
+{% block content %}
+<!-- Page Header -->
+<div class="row mb-4">
+    <div class="col-12">
+        <h2 class="fw-bold mb-1">Triple Exponential Smoothing</h2>
+        <p class="text-muted mb-0">Metode dengan 3 tingkat smoothing untuk prediksi data time series</p>
+    </div>
+</div>
+
+<!-- Input Form -->
+<div class="row mb-4">
+    <div class="col-lg-12">
+        <div class="card border-0 card-modern">
+            <div class="card-header py-3">
+                <h5 class="mb-0"><i class="fas fa-database me-2 text-success"></i>Input Data & Parameter</h5>
+            </div>
+            <div class="card-body p-4">
+                <form method="POST" action="{{ url_for('forecast') }}" id="forecastForm">
+                    <div class="row g-4">
+                        <!-- Data Input Section -->
+                        <div class="col-lg-6">
+                            <div class="input-section-box">
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <label class="form-label fw-bold mb-0">
+                                        <i class="fas fa-list-ol text-success me-2"></i>Data Nilai Aktual
+                                    </label>
+                                </div>
+                                <textarea class="form-control" name="data_values" id="dataInput" rows="6" 
+                                    placeholder="Masukkan data (satu per baris):
+6760
+6710
+6215
+
+Copy-paste dari Excel!" required>{% if result %}{{ result.data_input }}{% endif %}</textarea>
+                                <input type="hidden" name="existing_data" id="existingData" value="">
+                                <div class="d-flex justify-content-between mt-2">
+                                    <small class="text-muted" id="inputModeText">
+                                        <i class="fas fa-info-circle me-1"></i>Min. 4 data
+                                    </small>
+                                    <small class="text-success fw-bold" id="dataCount">0 data</small>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- Parameters Section -->
+                        <div class="col-lg-6">
+                            <div class="row g-3">
+                                <!-- Start Period -->
+                                <div class="col-12">
+                                    <label class="form-label fw-bold">
+                                        <i class="fas fa-calendar-alt text-info me-2"></i>Periode Awal
+                                    </label>
+                                    <div class="row g-2">
+                                        <div class="col-7">
+                                            <select class="form-select form-select-sm" name="start_month" id="startMonth">
+                                                <option value="1" {% if result and result.start_month == 1 %}selected{% endif %}>Januari</option>
+                                                <option value="2" {% if result and result.start_month == 2 %}selected{% endif %}>Februari</option>
+                                                <option value="3" {% if result and result.start_month == 3 %}selected{% endif %}>Maret</option>
+                                                <option value="4" {% if result and result.start_month == 4 %}selected{% endif %}>April</option>
+                                                <option value="5" {% if result and result.start_month == 5 %}selected{% endif %}>Mei</option>
+                                                <option value="6" {% if result and result.start_month == 6 %}selected{% endif %}>Juni</option>
+                                                <option value="7" {% if result and result.start_month == 7 %}selected{% endif %}>Juli</option>
+                                                <option value="8" {% if result and result.start_month == 8 %}selected{% endif %}>Agustus</option>
+                                                <option value="9" {% if result and result.start_month == 9 %}selected{% endif %}>September</option>
+                                                <option value="10" {% if result and result.start_month == 10 %}selected{% endif %}>Oktober</option>
+                                                <option value="11" {% if result and result.start_month == 11 %}selected{% endif %}>November</option>
+                                                <option value="12" {% if result and result.start_month == 12 %}selected{% endif %}>Desember</option>
+                                            </select>
+                                        </div>
+                                        <div class="col-5">
+                                            <input type="number" class="form-control form-control-sm" name="start_year" id="startYear" 
+                                                min="1900" max="2100" value="{% if result %}{{ result.start_year }}{% else %}2020{% endif %}" 
+                                                placeholder="Tahun" required>
+                                        </div>
+                                    </div>
+                                </div>
+                                
+                                <!-- Alpha & Period in same row -->
+                                <div class="col-6">
+                                    <label class="form-label fw-bold">
+                                        <i class="fas fa-sliders-h text-warning me-2"></i>Alpha (α)
+                                    </label>
+                                    <input type="number" class="form-control text-center" name="alpha" id="alphaInput"
+                                        step="0.01" min="0.01" max="0.99" 
+                                        value="{% if result %}{{ result.alpha }}{% else %}0.5{% endif %}" required>
+                                    <small class="text-muted">0.01 - 0.99</small>
+                                </div>
+                                
+                                <!-- Periods Ahead -->
+                                <div class="col-6">
+                                    <label class="form-label fw-bold">
+                                        <i class="fas fa-forward text-info me-2"></i>Periode Prediksi
+                                    </label>
+                                    <input type="number" class="form-control text-center period-simple-input" 
+                                        name="periods_ahead" id="periods_ahead" 
+                                        value="{% if result %}{{ result.periods_ahead }}{% else %}3{% endif %}" 
+                                        min="1" max="50" step="1" placeholder="3">
+                                    <small class="text-muted">1 - 50 periode</small>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <hr class="my-3">
+                    
+                    <div class="d-flex justify-content-between align-items-center">
+                        <button type="button" class="btn btn-outline-secondary btn-sm" onclick="clearForm()">
+                            <i class="fas fa-eraser me-1"></i>Reset
+                        </button>
+                        <button type="submit" class="btn btn-primary px-4 btn-glow">
+                            <i class="fas fa-calculator me-2"></i>Hitung Forecast
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% if result %}
+<!-- Results Section with Animation -->
+<div class="results-section animate-fadeIn">
+    
+    <!-- 1. Calculation Table FIRST -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="card shadow-lg border-0 card-modern">
+                <div class="card-header bg-gradient-success text-white py-3">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <h5 class="mb-0"><i class="fas fa-table me-2"></i>Tabel Perhitungan Lengkap</h5>
+                        <button class="btn btn-sm btn-outline-light" onclick="toggleTable()">
+                            <i class="fas fa-compress-alt" id="tableToggleIcon"></i>
+                        </button>
+                    </div>
+                </div>
+                <div class="card-body p-0" id="tableContainer">
+                    <div class="table-responsive">
+                        <table class="table table-modern mb-0">
+                            <thead>
+                                <tr>
+                                    <th>No</th>
+                                    <th>Tahun</th>
+                                    <th>Nilai Aktual (Yt)</th>
+                                    <th>S't</th>
+                                    <th>S''t</th>
+                                    <th>S'''t</th>
+                                    <th>a</th>
+                                    <th>b</th>
+                                    <th>c</th>
+                                    <th>Forecast</th>
+                                    <th>Error</th>
+                                    <th>|Error|</th>
+                                    <th>Error²</th>
+                                    <th>|Error|/Yt</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for row in result.table %}
+                                <tr class="animate-fadeIn" style="animation-delay: {{ loop.index * 0.05 }}s">
+                                    <td class="fw-bold">{{ row.no }}</td>
+                                    <td><span class="badge bg-primary">{{ row.tahun }}</span></td>
+                                    <td class="fw-bold text-primary">{{ row.aktual }}</td>
+                                    <td>{{ row.S1 }}</td>
+                                    <td>{{ row.S2 }}</td>
+                                    <td>{{ row.S3 }}</td>
+                                    <td>{{ row.a }}</td>
+                                    <td>{{ row.b }}</td>
+                                    <td>{{ row.c }}</td>
+                                    <td class="fw-bold text-success">{{ row.forecast }}</td>
+                                    <td class="{% if row.error != '-' %}{% if row.error < 0 %}text-danger{% else %}text-info{% endif %}{% endif %}">{{ row.error }}</td>
+                                    <td>{{ row.abs_error }}</td>
+                                    <td>{{ row.error_squared }}</td>
+                                    <td>{{ row.pct_error }}</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. Future Predictions -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="card shadow-lg border-0 card-modern overflow-hidden">
+                <div class="card-header py-3 prediction-header-dark">
+                    <div class="d-flex align-items-center">
+                        <div class="prediction-header-icon me-3">
+                            <i class="fas fa-rocket"></i>
+                        </div>
+                        <div>
+                            <h5 class="mb-0 fw-bold">Hasil Prediksi {{ result.periods_ahead }} Periode Kedepan</h5>
+                            <small class="text-muted">Proyeksi nilai berdasarkan Triple Exponential Smoothing</small>
+                        </div>
+                    </div>
+                </div>
+                <div class="card-body p-4">
+                    <div class="predictions-grid">
+                        {% for i in range(result.future_forecasts|length) %}
+                        <div class="prediction-card animate-slideUp" style="animation-delay: {{ i * 0.1 }}s">
+                            <div class="prediction-card-inner">
+                                <div class="prediction-number-badge">{{ i + 1 }}</div>
+                                <div class="prediction-period">{{ result.chart_data.future_labels[i] }}</div>
+                                <div class="prediction-value">{{ "{:,.2f}".format(result.future_forecasts[i]) }}</div>
+                                <div class="prediction-label">
+                                    <i class="fas fa-chart-line me-1"></i>Forecast
+                                </div>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. Metrics Cards (MAE, MSE, RMSE, MAPE) -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="metrics-grid">
+                <div class="metric-card-modern mae">
+                    <div class="metric-icon">
+                        <i class="fas fa-ruler-combined"></i>
+                    </div>
+                    <div class="metric-content">
+                        <span class="metric-value">{{ '{:,.3f}'.format(result.metrics.MAE) }}</span>
+                        <span class="metric-label">MAE</span>
+                        <span class="metric-desc">Mean Absolute Error</span>
+                    </div>
+                </div>
+                <div class="metric-card-modern mse">
+                    <div class="metric-icon">
+                        <i class="fas fa-square"></i>
+                    </div>
+                    <div class="metric-content">
+                        <span class="metric-value">{{ '{:,.3f}'.format(result.metrics.MSE) }}</span>
+                        <span class="metric-label">MSE</span>
+                        <span class="metric-desc">Mean Squared Error</span>
+                    </div>
+                </div>
+                <div class="metric-card-modern rmse">
+                    <div class="metric-icon">
+                        <i class="fas fa-square-root-alt"></i>
+                    </div>
+                    <div class="metric-content">
+                        <span class="metric-value">{{ '{:,.3f}'.format(result.metrics.RMSE) }}</span>
+                        <span class="metric-label">RMSE</span>
+                        <span class="metric-desc">Root Mean Squared Error</span>
+                    </div>
+                </div>
+                <div class="metric-card-modern mape {% if result.metrics.MAPE < 10 %}excellent{% elif result.metrics.MAPE < 20 %}good{% elif result.metrics.MAPE < 50 %}fair{% else %}poor{% endif %}">
+                    <div class="metric-icon">
+                        <i class="fas fa-percentage"></i>
+                    </div>
+                    <div class="metric-content">
+                        <span class="metric-value">{{ result.metrics.MAPE }}%</span>
+                        <span class="metric-label">MAPE</span>
+                        <span class="metric-desc">
+                            {% if result.metrics.MAPE < 10 %}Sangat Baik
+                            {% elif result.metrics.MAPE < 20 %}Baik
+                            {% elif result.metrics.MAPE < 50 %}Cukup
+                            {% else %}Perlu Perbaikan{% endif %}
+                        </span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 4. Chart Analysis - Ultra Modern Design -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="chart-wrapper-ultra">
+                <!-- Header with Full Width Controls -->
+                <div class="chart-header-full">
+                    <div class="chart-header-row">
+                        <div class="chart-title-section">
+                            <div class="chart-icon-wrap">
+                                <i class="fas fa-chart-line"></i>
+                            </div>
+                            <div>
+                                <h4 class="chart-main-title">Analisis Forecast</h4>
+                                <p class="chart-subtitle">Perbandingan Data Aktual vs Prediksi TES</p>
+                            </div>
+                        </div>
+                        <div class="chart-actions">
+                            <button type="button" class="chart-action-btn" onclick="toggleFullscreen()" title="Fullscreen">
+                                <i class="fas fa-expand"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Interactive Legend -->
+                <div class="chart-legend-ultra">
+                    <div class="legend-card actual-legend" onclick="toggleDataset(0)">
+                        <div class="legend-indicator actual-indicator">
+                            <div class="pulse-dot"></div>
+                        </div>
+                        <div class="legend-info">
+                            <span class="legend-label">Data Aktual</span>
+                            <span class="legend-value" id="actualCount">{{ result.chart_data.actual|length }} titik</span>
+                        </div>
+                    </div>
+                    <div class="legend-card forecast-legend" onclick="toggleDataset(1)">
+                        <div class="legend-indicator forecast-indicator">
+                            <div class="pulse-dot"></div>
+                        </div>
+                        <div class="legend-info">
+                            <span class="legend-label">Hasil Forecast</span>
+                            <span class="legend-value" id="forecastCount">{{ result.chart_data.forecast|length }} titik</span>
+                        </div>
+                    </div>
+                    <div class="legend-card prediction-legend">
+                        <div class="legend-indicator prediction-indicator">
+                            <div class="pulse-dot animated"></div>
+                        </div>
+                        <div class="legend-info">
+                            <span class="legend-label">Prediksi Mendatang</span>
+                            <span class="legend-value">{{ result.periods_ahead }} periode</span>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Chart Canvas Area -->
+                <div class="chart-canvas-wrapper">
+                    <div class="chart-background-pattern"></div>
+                    <canvas id="forecastChart"></canvas>
+                </div>
+                
+                <!-- Bottom Stats Bar -->
+                <div class="chart-stats-ultra">
+                    <div class="stat-card">
+                        <div class="stat-icon">
+                            <i class="fas fa-database"></i>
+                        </div>
+                        <div class="stat-content">
+                            <span class="stat-number">{{ result.table|length }}</span>
+                            <span class="stat-label">Total Data</span>
+                        </div>
+                    </div>
+                    <div class="stat-card highlight">
+                        <div class="stat-icon">
+                            <i class="fas fa-sliders-h"></i>
+                        </div>
+                        <div class="stat-content">
+                            <span class="stat-number">{{ result.alpha }}</span>
+                            <span class="stat-label">Alpha (α)</span>
+                        </div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-icon">
+                            <i class="fas fa-rocket"></i>
+                        </div>
+                        <div class="stat-content">
+                            <span class="stat-number">{{ result.periods_ahead }}</span>
+                            <span class="stat-label">Prediksi</span>
+                        </div>
+                    </div>
+                    <div class="stat-card {% if result.metrics.MAPE|float < 10 %}success{% elif result.metrics.MAPE|float < 20 %}warning{% else %}danger{% endif %}">
+                        <div class="stat-icon">
+                            <i class="fas fa-bullseye"></i>
+                        </div>
+                        <div class="stat-content">
+                            <span class="stat-number">{{ result.metrics.MAPE }}%</span>
+                            <span class="stat-label">MAPE</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // Ultra Modern Chart.js Configuration
+    const ctx = document.getElementById('forecastChart').getContext('2d');
+    
+    const chartLabels = {{ result.chart_data.labels | tojson }};
+    const actualData = {{ result.chart_data.actual | tojson }};
+    const forecastData = {{ result.chart_data.forecast | tojson }};
+    const futureLabels = {{ result.chart_data.future_labels | tojson }};
+    const futureValues = {{ result.chart_data.future_values | tojson }};
+    
+    const allLabels = [...chartLabels, ...futureLabels];
+    const actualChartData = [...actualData, ...Array(futureLabels.length).fill(null)];
+    const forecastChartData = [...forecastData, ...futureValues];
+    const historicalLength = chartLabels.length;
+    
+    // Modern Dark Theme Color Palette
+    const colors = {
+        actual: {
+            main: '#00E396',      // Neon Green
+            light: 'rgba(0, 227, 150, 0.15)',
+            glow: 'rgba(0, 227, 150, 0.4)'
+        },
+        forecast: {
+            main: '#00D1FF',      // Cyan
+            light: 'rgba(0, 209, 255, 0.15)',
+            glow: 'rgba(0, 209, 255, 0.4)'
+        },
+        prediction: {
+            main: '#FEB019',      // Orange
+            light: 'rgba(254, 176, 25, 0.15)',
+            glow: 'rgba(254, 176, 25, 0.4)'
+        },
+        grid: 'rgba(42, 47, 54, 0.5)',
+        text: '#E5E7EB',
+        textLight: '#9CA3AF'
+    };
+    
+    // Premium Gradient for actual data
+    const actualGradient = ctx.createLinearGradient(0, 0, 0, 400);
+    actualGradient.addColorStop(0, colors.actual.light);
+    actualGradient.addColorStop(1, 'rgba(0, 227, 150, 0.01)');
+    
+    // Premium Gradient for forecast
+    const forecastGradient = ctx.createLinearGradient(0, 0, 0, 400);
+    forecastGradient.addColorStop(0, colors.forecast.light);
+    forecastGradient.addColorStop(1, 'rgba(0, 209, 255, 0.01)');
+    
+    // Prediction Gradient
+    const predictionGradient = ctx.createLinearGradient(0, 0, 0, 400);
+    predictionGradient.addColorStop(0, colors.prediction.light);
+    predictionGradient.addColorStop(1, 'rgba(254, 176, 25, 0.01)');
+    
+    let chartFillEnabled = true;
+    let gridEnabled = true;
+    
+    // Custom plugin for prediction zone highlighting
+    const predictionZonePlugin = {
+        id: 'predictionZone',
+        beforeDraw: (chart) => {
+            const ctx = chart.ctx;
+            const xAxis = chart.scales.x;
+            const yAxis = chart.scales.y;
+            
+            if (futureLabels.length > 0) {
+                const startX = xAxis.getPixelForValue(historicalLength - 1);
+                const endX = xAxis.right;
+                
+                ctx.save();
+                ctx.fillStyle = 'rgba(254, 176, 25, 0.03)';
+                ctx.fillRect(startX, yAxis.top, endX - startX, yAxis.bottom - yAxis.top);
+                
+                // Dashed vertical line separator
+                ctx.strokeStyle = 'rgba(254, 176, 25, 0.3)';
+                ctx.lineWidth = 2;
+                ctx.setLineDash([8, 6]);
+                ctx.beginPath();
+                ctx.moveTo(startX, yAxis.top);
+                ctx.lineTo(startX, yAxis.bottom);
+                ctx.stroke();
+                
+                // Label for prediction zone
+                ctx.fillStyle = 'rgba(254, 176, 25, 0.7)';
+                ctx.font = 'bold 11px Inter, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('ZONA PREDIKSI', (startX + endX) / 2, yAxis.top + 20);
+                ctx.restore();
+            }
+        }
+    };
+    
+    let forecastChart = new Chart(ctx, {
+        type: 'line',
+        plugins: [predictionZonePlugin],
+        data: {
+            labels: allLabels,
+            datasets: [
+                {
+                    label: 'Data Aktual',
+                    data: actualChartData,
+                    borderColor: colors.actual.main,
+                    backgroundColor: actualGradient,
+                    borderWidth: 3,
+                    fill: true,
+                    tension: 0.4,
+                    pointRadius: 5,
+                    pointHoverRadius: 10,
+                    pointBackgroundColor: colors.actual.main,
+                    pointBorderColor: '#0E1116',
+                    pointBorderWidth: 2,
+                    pointHoverBackgroundColor: '#0E1116',
+                    pointHoverBorderColor: colors.actual.main,
+                    pointHoverBorderWidth: 3,
+                    pointStyle: 'circle',
+                    order: 1,
+                    shadowOffsetX: 0,
+                    shadowOffsetY: 4,
+                    shadowBlur: 10,
+                    shadowColor: colors.actual.glow
+                },
+                {
+                    label: 'Forecast',
+                    data: forecastChartData,
+                    borderColor: (context) => {
+                        const index = context.dataIndex;
+                        return index >= historicalLength ? colors.prediction.main : colors.forecast.main;
+                    },
+                    backgroundColor: (context) => {
+                        const chart = context.chart;
+                        const {ctx, chartArea} = chart;
+                        if (!chartArea) return forecastGradient;
+                        
+                        const gradient = ctx.createLinearGradient(0, chartArea.bottom, 0, chartArea.top);
+                        gradient.addColorStop(0, 'rgba(0, 209, 255, 0.01)');
+                        gradient.addColorStop(0.7, 'rgba(0, 209, 255, 0.1)');
+                        gradient.addColorStop(1, 'rgba(0, 209, 255, 0.2)');
+                        return gradient;
+                    },
+                    borderWidth: 3,
+                    fill: true,
+                    tension: 0.4,
+                    pointRadius: (context) => {
+                        const index = context.dataIndex;
+                        return index >= historicalLength ? 7 : 5;
+                    },
+                    pointHoverRadius: 10,
+                    pointBackgroundColor: (context) => {
+                        const index = context.dataIndex;
+                        return index >= historicalLength ? colors.prediction.main : colors.forecast.main;
+                    },
+                    pointBorderColor: '#0E1116',
+                    pointBorderWidth: 2,
+                    pointStyle: (context) => {
+                        const index = context.dataIndex;
+                        return index >= historicalLength ? 'star' : 'rectRounded';
+                    },
+                    pointHoverBackgroundColor: '#0E1116',
+                    pointHoverBorderColor: colors.forecast.main,
+                    pointHoverBorderWidth: 3,
+                    order: 2,
+                    segment: {
+                        borderDash: ctx => {
+                            const idx = ctx.p0DataIndex;
+                            return idx >= historicalLength - 1 ? [10, 6] : undefined;
+                        },
+                        borderColor: ctx => {
+                            const idx = ctx.p0DataIndex;
+                            return idx >= historicalLength - 1 ? colors.prediction.main : colors.forecast.main;
+                        }
+                    }
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            layout: {
+                padding: {
+                    top: 30,
+                    right: 20,
+                    bottom: 15,
+                    left: 15
+                }
+            },
+            plugins: {
+                title: {
+                    display: false
+                },
+                legend: {
+                    display: false
+                },
+                tooltip: {
+                    enabled: true,
+                    backgroundColor: 'rgba(26, 29, 35, 0.98)',
+                    titleColor: '#E5E7EB',
+                    bodyColor: '#9CA3AF',
+                    titleFont: { 
+                        size: 14, 
+                        weight: '600',
+                        family: "'Inter', 'Segoe UI', sans-serif" 
+                    },
+                    bodyFont: { 
+                        size: 13,
+                        family: "'Inter', 'Segoe UI', sans-serif",
+                        weight: '500'
+                    },
+                    footerFont: {
+                        size: 12,
+                        family: "'Inter', 'Segoe UI', sans-serif",
+                        style: 'italic'
+                    },
+                    footerColor: '#6B7280',
+                    padding: 16,
+                    cornerRadius: 12,
+                    displayColors: true,
+                    boxWidth: 14,
+                    boxHeight: 14,
+                    boxPadding: 8,
+                    usePointStyle: true,
+                    borderColor: 'rgba(42, 47, 54, 0.8)',
+                    borderWidth: 1,
+                    caretSize: 8,
+                    caretPadding: 10,
+                    callbacks: {
+                        title: function(tooltipItems) {
+                            const index = tooltipItems[0].dataIndex;
+                            const isPrediction = index >= historicalLength;
+                            const icon = isPrediction ? '🔮' : '📅';
+                            return icon + ' ' + tooltipItems[0].label;
+                        },
+                        label: function(context) {
+                            if (context.parsed.y === null) return null;
+                            const label = context.dataset.label;
+                            const value = context.parsed.y.toLocaleString('id-ID', {maximumFractionDigits: 2});
+                            const icon = label === 'Data Aktual' ? '📊' : '🎯';
+                            return ' ' + icon + ' ' + label + ':  ' + value;
+                        },
+                        afterBody: function(tooltipItems) {
+                            const actual = tooltipItems.find(t => t.dataset.label === 'Data Aktual');
+                            const forecast = tooltipItems.find(t => t.dataset.label === 'Forecast');
+                            if (actual && forecast && actual.parsed.y !== null && forecast.parsed.y !== null) {
+                                const diff = forecast.parsed.y - actual.parsed.y;
+                                const pct = ((Math.abs(diff) / actual.parsed.y) * 100).toFixed(2);
+                                const arrow = diff > 0 ? '↑' : diff < 0 ? '↓' : '−';
+                                const emoji = diff > 0 ? '📈' : diff < 0 ? '📉' : '➖';
+                                return '\n' + emoji + ' Error: ' + arrow + ' ' + Math.abs(diff).toLocaleString('id-ID', {maximumFractionDigits: 2}) + ' (' + pct + '%)';
+                            }
+                            return '';
+                        },
+                        footer: function(tooltipItems) {
+                            const index = tooltipItems[0].dataIndex;
+                            if (index >= historicalLength) {
+                                return '✨ Prediksi periode mendatang';
+                            }
+                            return '';
+                        }
+                    }
+                }
+            },
+            scales: {
+                x: {
+                    display: true,
+                    title: {
+                        display: true,
+                        text: '📆 Periode Waktu',
+                        font: { 
+                            size: 13, 
+                            weight: '600',
+                            family: "'Inter', 'Segoe UI', sans-serif" 
+                        },
+                        color: colors.text,
+                        padding: { top: 12 }
+                    },
+                    grid: {
+                        display: gridEnabled,
+                        color: colors.grid,
+                        drawBorder: false,
+                        drawTicks: false
+                    },
+                    ticks: {
+                        font: { 
+                            size: 11,
+                            weight: '500',
+                            family: "'Inter', 'Segoe UI', sans-serif" 
+                        },
+                        color: (context) => {
+                            return context.index >= historicalLength ? colors.prediction.main : colors.textLight;
+                        },
+                        padding: 10,
+                        maxRotation: 45,
+                        minRotation: 0
+                    },
+                    border: {
+                        display: false
+                    }
+                },
+                y: {
+                    display: true,
+                    title: {
+                        display: true,
+                        text: '📊 Nilai',
+                        font: { 
+                            size: 13, 
+                            weight: '600',
+                            family: "'Inter', 'Segoe UI', sans-serif" 
+                        },
+                        color: colors.text,
+                        padding: { bottom: 12 }
+                    },
+                    grid: {
+                        display: gridEnabled,
+                        color: colors.grid,
+                        drawBorder: false,
+                        drawTicks: false
+                    },
+                    ticks: {
+                        font: { 
+                            size: 11,
+                            weight: '500',
+                            family: "'Inter', 'Segoe UI', sans-serif" 
+                        },
+                        color: colors.textLight,
+                        padding: 12,
+                        callback: function(value) {
+                            if (Math.abs(value) >= 1000000) {
+                                return (value / 1000000).toFixed(1) + 'M';
+                            } else if (Math.abs(value) >= 1000) {
+                                return (value / 1000).toFixed(1) + 'K';
+                            }
+                            return value.toLocaleString('id-ID');
+                        }
+                    },
+                    border: {
+                        display: false
+                    },
+                    beginAtZero: false
+                }
+            },
+            interaction: {
+                mode: 'index',
+                intersect: false
+            },
+            animation: {
+                duration: 1200,
+                easing: 'easeOutQuart',
+                onComplete: function() {
+                    // Add glow effect after animation
+                    const chart = this;
+                    chart.data.datasets.forEach((dataset, i) => {
+                        dataset.borderShadowColor = i === 0 ? colors.actual.glow : colors.forecast.glow;
+                    });
+                }
+            },
+            hover: {
+                mode: 'index',
+                intersect: false,
+                animationDuration: 150
+            }
+        }
+    });
+    
+    // Control Variables
+    let currentChartType = 'line';
+    let pointsEnabled = false;
+    let smoothEnabled = false;
+    
+    // Control Functions
+    function setChartType(type) {
+        currentChartType = type;
+        
+        // Reset all datasets to default
+        forecastChart.data.datasets.forEach((dataset, index) => {
+            dataset.type = undefined;
+            dataset.pointRadius = pointsEnabled ? 5 : 0;
+            dataset.pointHoverRadius = 8;
+            dataset.tension = smoothEnabled ? 0.4 : 0;
+            dataset.borderWidth = 3;
+            dataset.fill = chartFillEnabled;
+        });
+        
+        if (type === 'line') {
+            forecastChart.config.type = 'line';
+            forecastChart.data.datasets[0].backgroundColor = actualGradient;
+            forecastChart.data.datasets[1].backgroundColor = forecastGradient;
+            forecastChart.data.datasets[0].borderColor = colors.actual.main;
+            forecastChart.data.datasets[1].borderColor = colors.forecast.main;
+        } 
+        else if (type === 'bar') {
+            forecastChart.config.type = 'bar';
+            forecastChart.data.datasets[0].backgroundColor = colors.actual.main;
+            forecastChart.data.datasets[1].backgroundColor = colors.forecast.main;
+            forecastChart.data.datasets[0].borderWidth = 0;
+            forecastChart.data.datasets[1].borderWidth = 0;
+            forecastChart.data.datasets[0].borderRadius = 8;
+            forecastChart.data.datasets[1].borderRadius = 8;
+            forecastChart.data.datasets[0].barPercentage = 0.7;
+            forecastChart.data.datasets[1].barPercentage = 0.7;
+        }
+        else if (type === 'area') {
+            forecastChart.config.type = 'line';
+            forecastChart.data.datasets[0].backgroundColor = actualGradient;
+            forecastChart.data.datasets[1].backgroundColor = forecastGradient;
+            forecastChart.data.datasets[0].borderColor = colors.actual.main;
+            forecastChart.data.datasets[1].borderColor = colors.forecast.main;
+            forecastChart.data.datasets[0].fill = true;
+            forecastChart.data.datasets[1].fill = true;
+            forecastChart.data.datasets[0].tension = 0.4;
+            forecastChart.data.datasets[1].tension = 0.4;
+        }
+        else if (type === 'combo') {
+            forecastChart.config.type = 'bar';
+            // Actual as bar
+            forecastChart.data.datasets[0].type = 'bar';
+            forecastChart.data.datasets[0].backgroundColor = 'rgba(14, 165, 233, 0.6)';
+            forecastChart.data.datasets[0].borderColor = colors.actual.main;
+            forecastChart.data.datasets[0].borderWidth = 2;
+            forecastChart.data.datasets[0].borderRadius = 6;
+            forecastChart.data.datasets[0].barPercentage = 0.6;
+            forecastChart.data.datasets[0].fill = false;
+            // Forecast as line
+            forecastChart.data.datasets[1].type = 'line';
+            forecastChart.data.datasets[1].backgroundColor = forecastGradient;
+            forecastChart.data.datasets[1].borderColor = colors.forecast.main;
+            forecastChart.data.datasets[1].borderWidth = 3;
+            forecastChart.data.datasets[1].pointRadius = 5;
+            forecastChart.data.datasets[1].pointBackgroundColor = colors.forecast.main;
+            forecastChart.data.datasets[1].fill = chartFillEnabled;
+            forecastChart.data.datasets[1].tension = smoothEnabled ? 0.4 : 0;
+        }
+        else if (type === 'scatter') {
+            forecastChart.config.type = 'line';
+            forecastChart.data.datasets[0].backgroundColor = colors.actual.main;
+            forecastChart.data.datasets[1].backgroundColor = colors.forecast.main;
+            forecastChart.data.datasets[0].borderColor = colors.actual.main;
+            forecastChart.data.datasets[1].borderColor = colors.forecast.main;
+            forecastChart.data.datasets[0].pointRadius = 8;
+            forecastChart.data.datasets[1].pointRadius = 8;
+            forecastChart.data.datasets[0].pointHoverRadius = 12;
+            forecastChart.data.datasets[1].pointHoverRadius = 12;
+            forecastChart.data.datasets[0].borderWidth = 1;
+            forecastChart.data.datasets[1].borderWidth = 1;
+            forecastChart.data.datasets[0].fill = false;
+            forecastChart.data.datasets[1].fill = false;
+            forecastChart.data.datasets[0].showLine = true;
+            forecastChart.data.datasets[1].showLine = true;
+            forecastChart.data.datasets[0].pointStyle = 'circle';
+            forecastChart.data.datasets[1].pointStyle = 'rectRot';
+        }
+        
+        forecastChart.update('active');
+        
+        // Update button states
+        document.querySelectorAll('.chart-type-btn').forEach(btn => btn.classList.remove('active'));
+        document.getElementById('btn' + type.charAt(0).toUpperCase() + type.slice(1)).classList.add('active');
+    }
+    
+    function toggleChartFill() {
+        chartFillEnabled = !chartFillEnabled;
+        if (currentChartType !== 'combo' && currentChartType !== 'scatter') {
+            forecastChart.data.datasets[0].fill = chartFillEnabled;
+            forecastChart.data.datasets[1].fill = chartFillEnabled;
+        } else if (currentChartType === 'combo') {
+            forecastChart.data.datasets[1].fill = chartFillEnabled;
+        }
+        forecastChart.update('active');
+        document.getElementById('btnFill').classList.toggle('active', chartFillEnabled);
+    }
+    
+    function toggleGrid() {
+        gridEnabled = !gridEnabled;
+        forecastChart.options.scales.x.grid.display = gridEnabled;
+        forecastChart.options.scales.y.grid.display = gridEnabled;
+        forecastChart.update('active');
+        document.getElementById('btnGrid').classList.toggle('active', gridEnabled);
+    }
+    
+    function togglePoints() {
+        pointsEnabled = !pointsEnabled;
+        if (currentChartType === 'line' || currentChartType === 'area') {
+            forecastChart.data.datasets[0].pointRadius = pointsEnabled ? 5 : 0;
+            forecastChart.data.datasets[1].pointRadius = pointsEnabled ? 5 : 0;
+            forecastChart.update('active');
+        }
+        document.getElementById('btnPoints').classList.toggle('active', pointsEnabled);
+    }
+    
+    function toggleSmooth() {
+        smoothEnabled = !smoothEnabled;
+        if (currentChartType === 'line' || currentChartType === 'area') {
+            forecastChart.data.datasets[0].tension = smoothEnabled ? 0.4 : 0;
+            forecastChart.data.datasets[1].tension = smoothEnabled ? 0.4 : 0;
+            forecastChart.update('active');
+        } else if (currentChartType === 'combo') {
+            forecastChart.data.datasets[1].tension = smoothEnabled ? 0.4 : 0;
+            forecastChart.update('active');
+        }
+        document.getElementById('btnSmooth').classList.toggle('active', smoothEnabled);
+    }
+    
+    function toggleDataset(index) {
+        const meta = forecastChart.getDatasetMeta(index);
+        meta.hidden = !meta.hidden;
+        forecastChart.update('active');
+        
+        const legendCards = document.querySelectorAll('.legend-card');
+        legendCards[index].classList.toggle('disabled', meta.hidden);
+    }
+    
+    // Toggle fullscreen mode
+    function toggleFullscreen() {
+        const chartWrapper = document.querySelector('.chart-wrapper-ultra');
+        if (!document.fullscreenElement) {
+            chartWrapper.requestFullscreen().catch(err => {
+                console.log('Fullscreen error:', err);
+            });
+        } else {
+            document.exitFullscreen();
+        }
+    }
+    
+    // Initial state for toggle buttons
+    document.getElementById('btnFill').classList.add('active');
+    document.getElementById('btnGrid').classList.add('active');
+</script>
+{% endif %}
+
+<!-- Info Section - Panduan (5th and last) -->
+<div class="row mt-4">
+    <div class="col-12">
+        <div class="card shadow-lg border-0 card-modern">
+            <div class="card-header py-3" data-bs-toggle="collapse" data-bs-target="#infoCollapse" style="cursor: pointer;">
+                <div class="d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0"><i class="fas fa-book me-2 text-info"></i>Panduan Triple Exponential Smoothing</h5>
+                    <i class="fas fa-chevron-down text-muted"></i>
+                </div>
+            </div>
+            <div class="collapse show" id="infoCollapse">
+                <div class="card-body p-4">
+                    <div class="row g-4">
+                        <div class="col-md-4">
+                            <div class="info-card">
+                                <div class="info-icon icon-primary">
+                                    <i class="fas fa-question-circle"></i>
+                                </div>
+                                <h6 class="fw-bold">Apa itu TES?</h6>
+                                <p>Metode dengan 3 tingkat smoothing (S', S'', S''') untuk menangkap trend kuadratik dalam data time series.</p>
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="info-card">
+                                <div class="info-icon icon-warning">
+                                    <i class="fas fa-sliders-h"></i>
+                                </div>
+                                <h6 class="fw-bold">Pemilihan Alpha</h6>
+                                <p>
+                                    <strong class="text-primary">α → 0:</strong> Smoothing lambat, stabil<br>
+                                    <strong class="text-primary">α → 1:</strong> Smoothing cepat, responsif<br>
+                                    <span class="text-muted">Tips: Coba 0.1-0.3 untuk data stabil</span>
+                                </p>
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="info-card">
+                                <div class="info-icon icon-success">
+                                    <i class="fas fa-chart-pie"></i>
+                                </div>
+                                <h6 class="fw-bold">Interpretasi MAPE</h6>
+                                <div class="d-flex flex-column gap-2">
+                                    <div class="d-flex align-items-center gap-2">
+                                        <span class="badge" style="background: var(--accent-primary); color: var(--bg-primary);">&lt; 10%</span>
+                                        <span>Sangat Baik</span>
+                                    </div>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <span class="badge" style="background: var(--accent-info); color: var(--bg-primary);">10-20%</span>
+                                        <span>Baik</span>
+                                    </div>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <span class="badge" style="background: var(--accent-warning); color: var(--bg-primary);">20-50%</span>
+                                        <span>Cukup</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // Data input parsing and counting
+    const dataInput = document.getElementById('dataInput');
+    const dataCount = document.getElementById('dataCount');
+    const startYear = document.getElementById('startYear');
+    const endYear = document.getElementById('endYear');
+    
+    function parseData(text) {
+        // Handle various formats including thousand separators (6,760.00)
+        // Step 1: Normalize line breaks
+        let normalized = text
+            .replace(/\r\n/g, '\n')    // Windows line breaks
+            .replace(/\r/g, '\n')       // Old Mac line breaks
+            .replace(/\t/g, '\n');      // Tabs to newlines
+        
+        // Step 2: Split by newline
+        let lines = normalized.split('\n');
+        
+        // Step 3: Process each line
+        let values = [];
+        for (let line of lines) {
+            let trimmed = line.trim();
+            if (trimmed === '') continue;
+            
+            // Remove thousand separators (commas) - handle formats like 6,760.00
+            let cleaned = trimmed.replace(/,/g, '');
+            
+            // Try to parse as number
+            let num = parseFloat(cleaned);
+            if (!isNaN(num)) {
+                values.push(num);
+            }
+        }
+        
+        return values;
+    }
+    
+    function updateDataCount() {
+        const values = parseData(dataInput.value);
+        const count = values.length;
+        dataCount.textContent = count + ' data terdeteksi';
+        dataCount.className = count >= 4 ? 'text-success fw-bold' : 'text-danger fw-bold';
+        
+        // Auto-adjust end year based on data count
+        if (count > 0) {
+            const start = parseInt(startYear.value);
+            endYear.value = start + count - 1;
+        }
+    }
+    
+    dataInput.addEventListener('input', updateDataCount);
+    startYear.addEventListener('change', updateDataCount);
+    
+    // Alpha slider sync
+    const alphaRange = document.getElementById('alphaRange');
+    const alphaInput = document.getElementById('alphaInput');
+    
+    alphaRange.addEventListener('input', function() {
+        alphaInput.value = this.value;
+    });
+    
+    alphaInput.addEventListener('input', function() {
+        let val = parseFloat(this.value);
+        if (val <= 0) this.value = 0.0000000001;
+        if (val >= 1) this.value = 0.9999999999;
+        if (val > 0 && val < 1) alphaRange.value = val;
+    });
+    
+    // Form validation
+    document.getElementById('forecastForm').addEventListener('submit', function(e) {
+        const alpha = parseFloat(alphaInput.value);
+        if (alpha <= 0 || alpha >= 1) {
+            e.preventDefault();
+            alert('Alpha harus lebih dari 0 dan kurang dari 1!');
+            return false;
+        }
+        
+        const values = parseData(dataInput.value);
+        const existingData = document.getElementById('existingData').value;
+        const isAddMode = existingData !== '';
+        
+        // Calculate total data (existing + new)
+        let totalData = values.length;
+        if (isAddMode && existingData) {
+            const existingValues = existingData.split(', ').filter(v => v.trim() !== '').length;
+            totalData = existingValues + values.length;
+        }
+        
+        if (totalData < 4) {
+            e.preventDefault();
+            alert('Minimal 4 data diperlukan!');
+            return false;
+        }
+        
+        // For add mode, we need at least 1 new data
+        if (isAddMode && values.length < 1) {
+            e.preventDefault();
+            alert('Masukkan minimal 1 data baru untuk ditambahkan!');
+            return false;
+        }
+        
+        // Don't modify original input - backend will parse it correctly
+    });
+    
+    // Mode switching for adding data
+    let originalData = '';
+    let isAddMode = false;
+    
+    function switchToAddMode() {
+        // Store current data
+        const values = parseData(dataInput.value);
+        originalData = values.join(', ');
+        document.getElementById('existingData').value = originalData;
+        
+        // Clear textarea for new input
+        dataInput.value = '';
+        dataInput.placeholder = 'Masukkan data baru yang ingin ditambahkan:\n\nContoh:\n7500\n8000';
+        
+        // Update UI
+        document.getElementById('inputModeText').innerHTML = '<i class="fas fa-plus-circle me-1 text-info"></i>Mode Tambah: Data lama (' + values.length + ' data) + Data baru';
+        document.getElementById('btnAddMode').classList.add('active');
+        document.getElementById('btnEditMode').classList.remove('active');
+        
+        isAddMode = true;
+        updateDataCountWithMode();
+    }
+    
+    function switchToEditMode() {
+        // Restore original data if we have it
+        if (originalData) {
+            dataInput.value = originalData.split(', ').join('\n');
+        }
+        document.getElementById('existingData').value = '';
+        dataInput.placeholder = 'Masukkan data (satu nilai per baris):\n6760\n6710\n6215\n\nCopy-paste dari Excel!';
+        
+        // Update UI
+        document.getElementById('inputModeText').innerHTML = '<i class="fas fa-info-circle me-1"></i>Minimal 4 data untuk perhitungan awal';
+        document.getElementById('btnEditMode').classList.add('active');
+        document.getElementById('btnAddMode').classList.remove('active');
+        
+        isAddMode = false;
+        updateDataCount();
+    }
+    
+    function updateDataCountWithMode() {
+        const values = parseData(dataInput.value);
+        const existingData = document.getElementById('existingData').value;
+        
+        if (existingData) {
+            const existingCount = existingData.split(', ').filter(v => v.trim() !== '').length;
+            const newCount = values.length;
+            const total = existingCount + newCount;
+            dataCount.textContent = existingCount + ' + ' + newCount + ' = ' + total + ' data total';
+            dataCount.className = total >= 4 ? 'text-success fw-bold' : 'text-danger fw-bold';
+        } else {
+            updateDataCount();
+        }
+    }
+    
+    function clearForm() {
+        dataInput.value = '';
+        alphaInput.value = '0.5';
+        alphaRange.value = '0.5';
+        startYear.value = new Date().getFullYear() - 4;
+        endYear.value = new Date().getFullYear();
+        document.getElementById('period3').checked = true;
+        document.getElementById('existingData').value = '';
+        originalData = '';
+        isAddMode = false;
+        document.getElementById('inputModeText').innerHTML = '<i class="fas fa-info-circle me-1"></i>Minimal 4 data untuk perhitungan awal';
+        updateDataCount();
+    }
+    
+    function toggleTable() {
+        const container = document.getElementById('tableContainer');
+        const icon = document.getElementById('tableToggleIcon');
+        if (container.style.display === 'none') {
+            container.style.display = 'block';
+            icon.className = 'fas fa-compress-alt';
+        } else {
+            container.style.display = 'none';
+            icon.className = 'fas fa-expand-alt';
+        }
+    }
+    
+    // Override input event for add mode
+    dataInput.addEventListener('input', function() {
+        if (document.getElementById('existingData').value) {
+            updateDataCountWithMode();
+        } else {
+            updateDataCount();
+        }
+    });
+    
+    // Initial count
+    updateDataCount();
+</script>
+{% endblock %}

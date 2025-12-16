@@ -1,0 +1,158 @@
+{% extends "base.html" %}
+
+{% block title %}Home - TES Forecast{% endblock %}
+
+{% block content %}
+<!-- Hero Section -->
+<div class="hero-section p-5 mb-5">
+    <div class="row align-items-center">
+        <div class="col-lg-7">
+            <span class="badge bg-success px-3 py-2 mb-3">
+                <i class="fas fa-chart-line me-1"></i> 3 Tingkat Smoothing
+            </span>
+            <h1 class="display-4 fw-bold mb-3">
+                Triple Exponential<br>Smoothing Forecast
+            </h1>
+            <p class="lead mb-4 opacity-90">
+                Aplikasi peramalan data time series dengan metode TES. 
+                Cocok untuk prediksi harga saham, penjualan, stok barang, dan data deret waktu lainnya.
+            </p>
+            <div class="d-flex flex-wrap gap-2">
+                <a href="{{ url_for('forecast') }}" class="btn btn-primary btn-lg px-4">
+                    <i class="fas fa-calculator me-2"></i>Mulai Forecast
+                </a>
+                <a href="{{ url_for('history') }}" class="btn btn-outline-light btn-lg px-4">
+                    <i class="fas fa-history me-2"></i>Lihat History
+                </a>
+            </div>
+        </div>
+        <div class="col-lg-5 d-none d-lg-block">
+            <div class="hero-animation-container">
+                <div class="stock-chart-animation">
+                    <!-- Animated Chart SVG -->
+                    <svg viewBox="0 0 200 150" class="animated-chart">
+                        <!-- Grid lines -->
+                        <g class="grid-lines" stroke="rgba(0, 227, 150, 0.1)" stroke-width="0.5">
+                            <line x1="20" y1="20" x2="180" y2="20"/>
+                            <line x1="20" y1="50" x2="180" y2="50"/>
+                            <line x1="20" y1="80" x2="180" y2="80"/>
+                            <line x1="20" y1="110" x2="180" y2="110"/>
+                        </g>
+                        
+                        <!-- Animated chart line -->
+                        <polyline class="chart-line-bg" 
+                            fill="none" 
+                            stroke="rgba(0, 227, 150, 0.2)" 
+                            stroke-width="2"
+                            points="20,100 40,85 60,90 80,70 100,75 120,55 140,60 160,40 180,30"/>
+                        
+                        <!-- Main animated line -->
+                        <polyline class="chart-line-main" 
+                            fill="none" 
+                            stroke="#00E396" 
+                            stroke-width="3"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            points="20,100 40,85 60,90 80,70 100,75 120,55 140,60 160,40 180,30"/>
+                        
+                        <!-- Animated glow effect -->
+                        <polyline class="chart-line-glow" 
+                            fill="none" 
+                            stroke="#00E396" 
+                            stroke-width="6"
+                            stroke-linecap="round"
+                            opacity="0.3"
+                            points="20,100 40,85 60,90 80,70 100,75 120,55 140,60 160,40 180,30"/>
+                        
+                        <!-- Animated dots -->
+                        <g class="chart-dots">
+                            <circle class="dot dot-1" cx="20" cy="100" r="4" fill="#00E396"/>
+                            <circle class="dot dot-2" cx="60" cy="90" r="4" fill="#00E396"/>
+                            <circle class="dot dot-3" cx="100" cy="75" r="4" fill="#00E396"/>
+                            <circle class="dot dot-4" cx="140" cy="60" r="4" fill="#00E396"/>
+                            <circle class="dot dot-5" cx="180" cy="30" r="5" fill="#00E396">
+                                <animate attributeName="r" values="5;8;5" dur="1.5s" repeatCount="indefinite"/>
+                                <animate attributeName="opacity" values="1;0.6;1" dur="1.5s" repeatCount="indefinite"/>
+                            </circle>
+                        </g>
+                        
+                        <!-- Prediction zone indicator -->
+                        <g class="prediction-indicator">
+                            <line x1="140" y1="20" x2="140" y2="110" stroke="#FEB019" stroke-width="1" stroke-dasharray="4,4" opacity="0.6"/>
+                            <text x="160" y="18" fill="#FEB019" font-size="8" text-anchor="middle">Prediksi</text>
+                        </g>
+                        
+                        <!-- Rising arrow -->
+                        <g class="rising-arrow" transform="translate(170, 25)">
+                            <path d="M0,10 L5,0 L10,10 M5,0 L5,15" stroke="#00E396" stroke-width="2" fill="none">
+                                <animateTransform attributeName="transform" type="translate" values="0,2;0,-2;0,2" dur="2s" repeatCount="indefinite"/>
+                            </path>
+                        </g>
+                    </svg>
+                    
+                    <!-- Floating elements -->
+                    <div class="floating-badge badge-up">
+                        <i class="fas fa-arrow-trend-up"></i>
+                        <span>+12.5%</span>
+                    </div>
+                    <div class="floating-badge badge-forecast">
+                        <i class="fas fa-brain"></i>
+                        <span>TES</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Features Cards -->
+<div class="row g-4 mb-5">
+    <div class="col-md-4">
+        <div class="card h-100 border-0 card-modern">
+            <div class="card-body p-4">
+                <div class="d-flex align-items-center mb-3">
+                    <div class="rounded p-3 me-3" style="background: rgba(0, 227, 150, 0.1);">
+                        <i class="fas fa-superscript fa-lg text-success"></i>
+                    </div>
+                    <h5 class="card-title fw-bold mb-0">Triple Smoothing</h5>
+                </div>
+                <p class="card-text text-muted">
+                    Metode dengan 3 tingkat smoothing (S', S'', S''') untuk menangkap trend kuadratik dalam data.
+                </p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card h-100 border-0 card-modern">
+            <div class="card-body p-4">
+                <div class="d-flex align-items-center mb-3">
+                    <div class="rounded p-3 me-3" style="background: rgba(0, 209, 255, 0.1);">
+                        <i class="fas fa-chart-pie fa-lg text-info"></i>
+                    </div>
+                    <h5 class="card-title fw-bold mb-0">Metrics Akurasi</h5>
+                </div>
+                <p class="card-text text-muted">
+                    Evaluasi hasil dengan MAE, MSE, RMSE, dan MAPE untuk 
+                    pengambilan keputusan yang tepat.
+                </p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card h-100 border-0 card-modern">
+            <div class="card-body p-4">
+                <div class="d-flex align-items-center mb-3">
+                    <div class="rounded p-3 me-3" style="background: rgba(254, 176, 25, 0.1);">
+                        <i class="fas fa-rocket fa-lg text-warning"></i>
+                    </div>
+                    <h5 class="card-title fw-bold mb-0">Prediksi Fleksibel</h5>
+                </div>
+                <p class="card-text text-muted">
+                    Forecast hingga 50 periode ke depan dengan visualisasi 
+                    grafik interaktif dan tabel detail.
+                </p>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

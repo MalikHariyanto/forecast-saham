@@ -1,0 +1,159 @@
+{% extends "base.html" %}
+
+{% block title %}History - TES Forecast{% endblock %}
+
+{% block content %}
+<!-- Page Header -->
+<div class="row mb-4">
+    <div class="col-12">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
+            <div>
+                <h2 class="fw-bold mb-1">Riwayat Forecast</h2>
+                <p class="text-muted mb-0">Semua perhitungan tersimpan di database</p>
+            </div>
+            <div class="d-flex align-items-center gap-2">
+                {% if db_status %}
+                <span class="badge bg-success px-3 py-2">
+                    <i class="fas fa-check-circle me-1"></i> Connected
+                </span>
+                {% else %}
+                <span class="badge bg-danger px-3 py-2">
+                    <i class="fas fa-times-circle me-1"></i> Disconnected
+                </span>
+                {% endif %}
+                <a href="{{ url_for('forecast') }}" class="btn btn-primary">
+                    <i class="fas fa-plus me-1"></i> Buat Baru
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Flash Messages -->
+{% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+        {% for category, message in messages %}
+        <div class="alert alert-{{ 'danger' if category == 'error' else category }} alert-dismissible fade show" role="alert">
+            <i class="fas fa-{{ 'exclamation-circle' if category == 'error' else 'check-circle' }} me-2"></i>
+            {{ message }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+        {% endfor %}
+    {% endif %}
+{% endwith %}
+
+{% if not db_status %}
+<div class="alert alert-warning">
+    <h5><i class="fas fa-exclamation-triangle me-2"></i>Database Tidak Terhubung</h5>
+    <p class="mb-2">Pastikan:</p>
+    <ol class="mb-0">
+        <li>MySQL/MariaDB di Laragon sudah berjalan</li>
+        <li>Database <code>tes_forecast</code> sudah dibuat</li>
+        <li>Jalankan script SQL di <code>database/tes_saham_database.sql</code></li>
+        <li>Install pymysql: <code>pip install pymysql</code></li>
+    </ol>
+</div>
+{% else %}
+
+<!-- Sessions Table -->
+<div class="card border-0 card-modern">
+    <div class="card-header py-3">
+        <div class="d-flex justify-content-between align-items-center">
+            <h5 class="mb-0"><i class="fas fa-list me-2 text-success"></i>Daftar Forecast</h5>
+            <div class="d-flex align-items-center gap-2">
+                <span class="badge bg-success">{{ sessions|length }} records</span>
+                {% if sessions %}
+                <form method="POST" action="{{ url_for('delete_all_sessions') }}" class="d-inline" 
+                      onsubmit="return confirm('⚠️ PERINGATAN!\n\nAnda akan menghapus SEMUA riwayat forecast.\nTindakan ini tidak dapat dibatalkan!\n\nLanjutkan?');">
+                    <button type="submit" class="btn btn-sm btn-outline-danger">
+                        <i class="fas fa-trash-alt me-1"></i>Hapus Semua
+                    </button>
+                </form>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    <div class="card-body p-0">
+        {% if sessions %}
+        <div class="table-responsive">
+            <table class="table table-hover table-modern mb-0">
+                <thead>
+                    <tr>
+                        <th class="text-center" width="60">ID</th>
+                        <th>Nama Sesi</th>
+                        <th class="text-center">Alpha</th>
+                        <th class="text-center">Periode Awal</th>
+                        <th class="text-center">Total Data</th>
+                        <th class="text-center">MAPE</th>
+                        <th class="text-center">Tanggal</th>
+                        <th class="text-center" width="150">Aksi</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for s in sessions %}
+                    <tr>
+                        <td class="text-center">
+                            <span class="badge bg-secondary">{{ s.session_id }}</span>
+                        </td>
+                        <td>
+                            <strong>{{ s.session_name or 'Untitled' }}</strong>
+                        </td>
+                        <td class="text-center">
+                            <span class="badge bg-info">α = {{ '%g'|format(s.alpha) }}</span>
+                        </td>
+                        <td class="text-center">{{ s.start_period }}</td>
+                        <td class="text-center">
+                            <span class="badge bg-primary">{{ s.total_data }} data</span>
+                        </td>
+                        <td class="text-center">
+                            {% if s.mape < 10 %}
+                            <span class="badge bg-success">{{ '%.2f'|format(s.mape) }}%</span>
+                            {% elif s.mape < 20 %}
+                            <span class="badge bg-info">{{ '%.2f'|format(s.mape) }}%</span>
+                            {% elif s.mape < 50 %}
+                            <span class="badge bg-warning text-dark">{{ '%.2f'|format(s.mape) }}%</span>
+                            {% else %}
+                            <span class="badge bg-danger">{{ '%.2f'|format(s.mape) }}%</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-center">
+                            <small class="text-muted">{{ s.created_at.strftime('%d/%m/%Y %H:%M') }}</small>
+                        </td>
+                        <td class="text-center">
+                            <div class="d-flex justify-content-center gap-1">
+                                <a href="{{ url_for('view_session', session_id=s.session_id) }}" 
+                                   class="btn btn-sm btn-outline-primary d-flex align-items-center justify-content-center" 
+                                   style="width: 32px; height: 32px;" title="Lihat Detail">
+                                    <i class="fas fa-eye"></i>
+                                </a>
+                                <form method="POST" action="{{ url_for('delete_session', session_id=s.session_id) }}" 
+                                      class="d-inline" onsubmit="return confirm('Yakin ingin menghapus data ini?');">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger d-flex align-items-center justify-content-center" 
+                                            style="width: 32px; height: 32px;" title="Hapus">
+                                        <i class="fas fa-trash"></i>
+                                    </button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="text-center py-5">
+            <div class="mb-3">
+                <i class="fas fa-folder-open fa-3x text-muted"></i>
+            </div>
+            <h5 class="text-muted">Belum Ada Data</h5>
+            <p class="text-muted small">Lakukan perhitungan forecast untuk menyimpan data ke database.</p>
+            <a href="{{ url_for('forecast') }}" class="btn btn-primary">
+                <i class="fas fa-calculator me-2"></i>Buat Forecast
+            </a>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+{% endif %}
+{% endblock %}
